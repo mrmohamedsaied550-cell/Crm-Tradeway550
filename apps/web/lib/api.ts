@@ -120,6 +120,7 @@ import type {
   MetaOAuthConnectionSummary,
   Pipeline,
   PipelineStageRow,
+  PipelineStageStatus,
   SendConversationMessageResult,
   TenantSettingsRow,
   UserScopeAssignments,
@@ -748,7 +749,18 @@ export const pipelinesApi = {
   updateStage: (
     id: string,
     stageId: string,
-    input: { name?: string; isTerminal?: boolean; terminalKind?: 'won' | 'lost' | null },
+    input: {
+      name?: string;
+      isTerminal?: boolean;
+      terminalKind?: 'won' | 'lost' | null;
+      /** Sprint 22 — full replacement of the status catalogue. */
+      allowedStatuses?: PipelineStageStatus[];
+      requireStatusOnExit?: boolean;
+      /** Sprint 22 — marks this stage as the Lead/Captain handoff boundary. */
+      isCaptainStart?: boolean;
+      /** Sprint 22 — explicit per-stage ownership override. */
+      ownerKind?: 'lead' | 'operations' | null;
+    },
   ): Promise<PipelineStageRow> =>
     apiFetch<PipelineStageRow>(`/pipelines/${id}/stages/${stageId}`, {
       method: 'PATCH',

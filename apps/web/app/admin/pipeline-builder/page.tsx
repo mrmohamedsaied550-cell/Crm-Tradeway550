@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Crown, Plus, Settings2, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { Field, Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
+import { StageSettingsModal } from '@/components/admin/pipeline-builder/stage-settings-modal';
 import { ApiError, companiesApi, countriesApi, pipelinesApi } from '@/lib/api';
 import type { Company, Country, Pipeline, PipelineStageRow } from '@/lib/api-types';
 import { cn } from '@/lib/utils';
@@ -80,6 +81,9 @@ export default function PipelineBuilderPage(): JSX.Element {
   // Inline-edit state for the pipeline name itself.
   const [renamingPipeline, setRenamingPipeline] = useState<boolean>(false);
   const [renameValue, setRenameValue] = useState<string>('');
+
+  // Sprint 22 — stage-settings modal (status catalogue + handoff config).
+  const [settingsStage, setSettingsStage] = useState<PipelineStageRow | null>(null);
 
   const reloadList = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -568,16 +572,33 @@ export default function PipelineBuilderPage(): JSX.Element {
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
-                              {/* Phase B — B5: scaffolding marker for
-                                  the future stage-specific statuses.
-                                  Disabled hint only — no behavior. */}
-                              <span
-                                className="ms-1 inline-flex items-center gap-1 rounded-full border border-dashed border-surface-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-tertiary"
-                                aria-disabled="true"
-                                title={t('stageStatusComingSoonTitle')}
+                              {/* Sprint 22 — opens the StageSettingsModal
+                                  (status catalogue + handoff + ownership).
+                                  Replaces the Phase B5 "Coming Soon" pill. */}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setSettingsStage(stage)}
+                                title={t('stageSettingsButtonTitle')}
                               >
-                                {t('stageStatusComingSoon')}
-                              </span>
+                                <Settings2 className="h-3.5 w-3.5" />
+                                <span className="ms-1 hidden text-[11px] font-medium sm:inline">
+                                  {(stage.allowedStatuses ?? []).length > 0
+                                    ? t('stageSettingsButtonWithCount', {
+                                        count: (stage.allowedStatuses ?? []).length,
+                                      })
+                                    : t('stageSettingsButton')}
+                                </span>
+                              </Button>
+                              {stage.isCaptainStart ? (
+                                <span
+                                  className="ms-1 inline-flex items-center gap-1 rounded-full bg-status-info/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-status-info"
+                                  title={t('captainStartBadgeTitle')}
+                                >
+                                  <Crown className="h-3 w-3" aria-hidden="true" />
+                                  {t('captainStartBadge')}
+                                </span>
+                              ) : null}
                             </>
                           )}
                         </li>
@@ -727,6 +748,18 @@ export default function PipelineBuilderPage(): JSX.Element {
           ) : null}
         </form>
       </Modal>
+
+      {/* Sprint 22 — stage settings modal */}
+      <StageSettingsModal
+        open={settingsStage !== null}
+        onClose={() => setSettingsStage(null)}
+        pipelineId={detail?.id ?? ''}
+        stage={settingsStage}
+        onSaved={() => {
+          setNotice(tCommon('saved'));
+          void reloadDetail();
+        }}
+      />
     </div>
   );
 }
