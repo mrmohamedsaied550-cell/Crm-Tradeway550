@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, Compass, Crown, Plus, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -221,13 +221,29 @@ export default function CaptainDetailPage(): JSX.Element {
         title={captain ? captain.name : t('title')}
         subtitle={captain ? captain.phone : undefined}
         actions={
-          <Link
-            href="/admin/captains"
-            className="inline-flex h-9 items-center gap-1 rounded-md border border-surface-border bg-surface-card px-3 text-sm font-medium text-ink-secondary hover:bg-brand-50/60"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            {t('back')}
-          </Link>
+          <div className="flex items-center gap-2">
+            {/* Sprint 23 — Open Journey: takes Operations from the
+                Captain page back to the originating Lead detail, where
+                the shared-journey stage chip + activity timeline live.
+                One unified action; the Lead detail shows the inverse
+                link going the other way. */}
+            {captain?.lead?.id ? (
+              <Link
+                href={`/admin/leads/${captain.lead.id}`}
+                className="inline-flex h-9 items-center gap-1 rounded-md border border-surface-border bg-surface-card px-3 text-sm font-medium text-brand-700 hover:bg-brand-50/60"
+              >
+                <Compass className="h-4 w-4" />
+                {t('openJourney')}
+              </Link>
+            ) : null}
+            <Link
+              href="/admin/captains"
+              className="inline-flex h-9 items-center gap-1 rounded-md border border-surface-border bg-surface-card px-3 text-sm font-medium text-ink-secondary hover:bg-brand-50/60"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              {t('back')}
+            </Link>
+          </div>
         }
       />
 
@@ -256,6 +272,58 @@ export default function CaptainDetailPage(): JSX.Element {
         <p className="rounded-lg border border-surface-border bg-surface-card px-4 py-10 text-center text-sm text-ink-secondary shadow-card">
           {tCommon('loading')}
         </p>
+      ) : null}
+
+      {!loading && captain && tab === 'summary' && captain.lead ? (
+        <section className="max-w-2xl rounded-lg border border-surface-border bg-surface-card p-4 shadow-card">
+          <header className="mb-2 flex items-center justify-between gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
+              {t('journey.title')}
+            </h3>
+            {(() => {
+              // Sprint 23 — derive owner via the same rule the
+              // backend uses (apps/api/src/crm/stage-ownership.ts):
+              // explicit ownerKind wins, otherwise order-based
+              // convention with degrade-to-lead when no captain-
+              // start is configured.
+              const startOrder = captain.captainStartStage?.order ?? null;
+              const postHandoff = startOrder !== null && captain.lead.stage.order >= startOrder;
+              const owner: 'lead' | 'operations' =
+                captain.lead.stage.ownerKind === 'lead' ||
+                captain.lead.stage.ownerKind === 'operations'
+                  ? captain.lead.stage.ownerKind
+                  : postHandoff
+                    ? 'operations'
+                    : 'lead';
+              return (
+                <Badge tone={owner === 'operations' ? 'info' : 'warning'}>
+                  {t(`journey.owner.${owner}`)}
+                </Badge>
+              );
+            })()}
+          </header>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="text-xs text-ink-tertiary">{t('journey.stage')}</p>
+              <p className="flex items-center gap-2 text-sm font-medium text-ink-primary">
+                {captain.lead.stage.name}
+                {captain.lead.stage.isCaptainStart ? (
+                  <Crown
+                    className="h-3.5 w-3.5 text-status-info"
+                    aria-label={t('journey.captainStartHere')}
+                  />
+                ) : null}
+              </p>
+              <p className="font-mono text-[11px] text-ink-tertiary">{captain.lead.stage.code}</p>
+            </div>
+            <div>
+              <p className="text-xs text-ink-tertiary">{t('journey.currentStatus')}</p>
+              <p className="text-sm font-medium text-ink-primary">
+                {captain.lead.currentStageStatus?.status ?? t('journey.noStatus')}
+              </p>
+            </div>
+          </div>
+        </section>
       ) : null}
 
       {!loading && captain && tab === 'summary' ? (

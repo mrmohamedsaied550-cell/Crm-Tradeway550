@@ -100,3 +100,44 @@ export function getStageOwner(stage: StageLike, pipelineStages: readonly StageLi
 export function isStageOwner(value: unknown): value is StageOwner {
   return value === 'lead' || value === 'operations';
 }
+
+// ───────────────────────────────────────────────────────────────────
+// Sprint 23 — convenience helpers for callers that already know the
+// captain-start stage's `order` (e.g. after a single DB lookup) and
+// don't want to pass the full pipeline stage list.
+// ───────────────────────────────────────────────────────────────────
+
+/**
+ * Order-only variant of `isPostHandoffStage`. Used by service-layer
+ * code that resolves the captain-start stage once (via a single
+ * `findFirst({ where: { pipelineId, isCaptainStart: true } })`) and
+ * then asks the question for many stages without re-fetching the
+ * full list each time.
+ *
+ * Returns `false` when `captainStartOrder` is null (no handoff
+ * configured for the pipeline), matching the degradation rule from
+ * `isPostHandoffStage`.
+ */
+export function isPostHandoffByOrder(
+  stageOrder: number,
+  captainStartOrder: number | null,
+): boolean {
+  if (captainStartOrder === null) return false;
+  return stageOrder >= captainStartOrder;
+}
+
+/**
+ * Order-only variant of `getStageOwner`. Same resolution order:
+ *   1. Explicit `ownerKind` override on the stage.
+ *   2. Otherwise the order-based convention.
+ *   3. Degrades to `'lead'` when no captain-start is configured.
+ */
+export function deriveStageOwnerByOrder(
+  stage: { order: number; ownerKind: string | null },
+  captainStartOrder: number | null,
+): StageOwner {
+  if (stage.ownerKind === 'lead' || stage.ownerKind === 'operations') {
+    return stage.ownerKind;
+  }
+  return isPostHandoffByOrder(stage.order, captainStartOrder) ? 'operations' : 'lead';
+}

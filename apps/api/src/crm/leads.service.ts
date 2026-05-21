@@ -734,9 +734,9 @@ export class LeadsService {
   async findByIdInScopeOrThrow(id: string, userClaims: ScopeUserClaims) {
     const tenantId = requireTenantId();
     const scopeWhere = await this.resolveLeadScopeWhere(userClaims);
-    const lead = await this.prisma.withTenant(tenantId, async (tx) => {
+    const result = await this.prisma.withTenant(tenantId, async (tx) => {
       const where: Prisma.LeadWhereInput = scopeWhere ? { AND: [{ id }, scopeWhere] } : { id };
-      return tx.lead.findFirst({
+      const lead = await tx.lead.findFirst({
         where,
         include: {
           assignedTo: { select: { id: true, name: true, email: true } },
@@ -756,6 +756,12 @@ export class LeadsService {
               // — the bar simply renders all steps as inactive in
               // that case (empty-state contract).
               lifecycleCategory: true,
+              // Sprint 23 — surface the Sprint 21 columns so the
+              // Lead Detail UI can compute the post-handoff gate and
+              // render the "Operations stage" badge without a
+              // second round-trip.
+              isCaptainStart: true,
+              ownerKind: true,
             },
           },
           // Sprint 1.B — surface the current status row so the Lead
@@ -779,12 +785,31 @@ export class LeadsService {
           captain: true,
         },
       });
+      if (!lead) return null;
+      // Sprint 23 — fetch the pipeline's captain-start stage (if any)
+      // so the UI can render the journey badge + read-only gate
+      // without a second request. Cheap: one indexed read per detail
+      // open. Returns null on pipelines without a configured
+      // captain-start (legacy / custom pipelines pre-handoff config).
+      const pipelineId = lead.pipelineId ?? lead.stage.pipelineId;
+      const captainStartStage = pipelineId
+        ? await tx.pipelineStage.findFirst({
+            where: { pipelineId, isCaptainStart: true },
+            select: { id: true, code: true, name: true, order: true, ownerKind: true },
+          })
+        : null;
+      return { lead, captainStartStage };
     });
-    if (!lead) {
+    if (!result) {
       throw new NotFoundException({ code: 'lead.not_found', message: `Lead not found: ${id}` });
     }
-    // Phase C — C4: strip denied fields before returning.
-    return this.applyLeadFieldFilter(userClaims, lead);
+    // Phase C — C4: strip denied fields before returning. The new
+    // `captainStartStage` field is NOT in the field-permission
+    // catalogue — it carries the same data the stage select already
+    // exposes, just for a sibling row — so it sits at the same trust
+    // level as `stage` itself.
+    const filtered = this.applyLeadFieldFilter(userClaims, result.lead);
+    return { ...filtered, captainStartStage: result.captainStartStage };
   }
 
   /**

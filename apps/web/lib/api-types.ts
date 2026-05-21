@@ -593,6 +593,57 @@ export interface Captain {
   tripCount: number;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Sprint 23 — journey context returned by `GET /captains/:id` only.
+   * The underlying Lead's current stage / status; lets the Captain
+   * Detail page render the shared-journey stage chip + derive
+   * ownership via the Sprint 21 helpers. List endpoints do NOT
+   * include this — only the detail.
+   */
+  lead?: CaptainLeadContext | null;
+  /**
+   * Sprint 23 — the pipeline's captain-start stage (if any). Same
+   * data shape the Lead detail uses. Null when the pipeline has no
+   * configured handoff point (legacy / custom pipelines).
+   */
+  captainStartStage?: CaptainStartStageContext | null;
+}
+
+export interface CaptainLeadContext {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  pipelineId: string | null;
+  lifecycleState: LeadLifecycleState;
+  stage: {
+    id: string;
+    code: string;
+    name: string;
+    order: number;
+    isTerminal: boolean;
+    terminalKind: 'won' | 'lost' | null;
+    pipelineId: string;
+    lifecycleCategory: LifecycleCategory | null;
+    isCaptainStart: boolean;
+    ownerKind: 'lead' | 'operations' | null;
+  };
+  currentStageStatus: {
+    id: string;
+    status: string;
+    notes: string | null;
+    setByUserId: string | null;
+    attemptIndex: number;
+    createdAt: string;
+  } | null;
+}
+
+export interface CaptainStartStageContext {
+  id: string;
+  code: string;
+  name: string;
+  order: number;
+  ownerKind: 'lead' | 'operations' | null;
 }
 
 // ───── Captain documents + trips (P2-09) ─────
@@ -723,7 +774,20 @@ export interface Lead {
     order: number;
     isTerminal: boolean;
     lifecycleCategory?: LifecycleCategory | null;
+    /**
+     * Sprint 23 — surfaced by the Lead detail endpoint so the UI can
+     * derive post-handoff state. Optional because list endpoints
+     * (Kanban, workspace) do NOT include these — only the detail.
+     */
+    isCaptainStart?: boolean;
+    ownerKind?: 'lead' | 'operations' | null;
   };
+  /**
+   * Sprint 23 — the pipeline's captain-start stage (if any).
+   * Returned by `GET /leads/:id` only. Null when the pipeline has
+   * no configured handoff point.
+   */
+  captainStartStage?: CaptainStartStageContext | null;
   /**
    * Sprint 1.B — current status row, surfaced for the Lead Detail
    * header chip and the Add Action modal's Smart Status Rule
@@ -1199,6 +1263,19 @@ export interface TenantSettingsRow {
   slaMinutes: number;
   defaultDialCode: string;
   distributionRules: DistributionRule[];
+  /**
+   * Sprint 21 — when TRUE (the default), records on or after the
+   * pipeline's `isCaptainStart` stage are read-only for the
+   * Lead/Acquisition team. Sprint 23 wires the UI gate; the
+   * service layer remains permissive.
+   */
+  readOnlyAfterHandoff?: boolean;
+  /**
+   * Sprint 21 — when TRUE (the default), moving a Lead backwards
+   * past the `isCaptainStart` boundary requires a transition
+   * request. Wired in Sprint 26.
+   */
+  returnRequestRequired?: boolean;
   createdAt: string;
   updatedAt: string;
 }

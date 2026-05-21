@@ -99,6 +99,85 @@ export class CaptainsService {
     return row;
   }
 
+  /**
+   * Sprint 23 — enriched detail used by the Captain Detail page.
+   *
+   * Adds the journey context the Operations workspace needs:
+   *   - the underlying Lead's current stage (with Sprint 21's
+   *     `isCaptainStart` + `ownerKind` columns surfaced),
+   *   - the Lead's current stage-status row (if any),
+   *   - the pipeline's captain-start stage so the UI can derive
+   *     "is this record post-handoff?" and the per-stage owner
+   *     via the Sprint 21 helpers without a second round-trip.
+   *
+   * Tenant-scoped via `withTenant`. Returns null on a stale id; the
+   * caller (controller / test) handles the NotFound translation.
+   */
+  async findDetailById(id: string) {
+    const tenantId = requireTenantId();
+    return this.prisma.withTenant(tenantId, async (tx) => {
+      const captain = await tx.captain.findUnique({
+        where: { id },
+        include: {
+          lead: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              email: true,
+              pipelineId: true,
+              lifecycleState: true,
+              stage: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  order: true,
+                  isTerminal: true,
+                  terminalKind: true,
+                  pipelineId: true,
+                  lifecycleCategory: true,
+                  isCaptainStart: true,
+                  ownerKind: true,
+                },
+              },
+              currentStageStatus: {
+                select: {
+                  id: true,
+                  status: true,
+                  notes: true,
+                  setByUserId: true,
+                  attemptIndex: true,
+                  createdAt: true,
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!captain) return null;
+      const pipelineId = captain.lead?.pipelineId ?? captain.lead?.stage?.pipelineId ?? null;
+      const captainStartStage = pipelineId
+        ? await tx.pipelineStage.findFirst({
+            where: { pipelineId, isCaptainStart: true },
+            select: { id: true, code: true, name: true, order: true, ownerKind: true },
+          })
+        : null;
+      return { ...captain, captainStartStage };
+    });
+  }
+
+  async findDetailByIdOrThrow(id: string) {
+    const row = await this.findDetailById(id);
+    if (!row) {
+      throw new NotFoundException({
+        code: 'captain.not_found',
+        message: `Captain not found: ${id}`,
+      });
+    }
+    return row;
+  }
+
   // ───────── conversion ─────────
 
   async convertFromLead(leadId: string, dto: ConvertLeadDto, actorUserId: string) {
