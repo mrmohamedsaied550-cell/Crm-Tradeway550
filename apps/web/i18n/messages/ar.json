@@ -776,6 +776,8 @@
         "captainLost": "تم وضعه كمفقود",
         "lostReasonLabel": "سبب الخسارة",
         "viewCaptain": "عرض الكابتن ←",
+        "openJourney": "فتح الملف ←",
+        "postHandoffNotice": "هذا السجل وصل إلى مرحلة العمليات. التعديلات تتم من صفحة الكابتن؛ صفحة العميل تبقى كسجل قراءة فقط.",
         "quickActions": {
           "addAction": "+ إضافة إجراء",
           "call": "اتصال",
@@ -2014,10 +2016,22 @@
       "detail": {
         "title": "تفاصيل الكابتن",
         "back": "العودة إلى الكباتن",
+        "openJourney": "فتح ملف العميل",
         "tabs": {
           "summary": "ملخّص",
           "documents": "المستندات",
           "trips": "الرحلات"
+        },
+        "journey": {
+          "title": "مرحلة الرحلة الحالية",
+          "stage": "المرحلة",
+          "currentStatus": "الحالة الحالية",
+          "noStatus": "(لم يتم تعيين حالة)",
+          "captainStartHere": "يبدأ الكابتن هنا",
+          "owner": {
+            "lead": "فريق Lead / الاكتساب",
+            "operations": "فريق العمليات"
+          }
         },
         "firstTripAt": "أول رحلة",
         "tripCount": "إجمالي الرحلات",

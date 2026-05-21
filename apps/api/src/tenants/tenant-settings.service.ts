@@ -38,6 +38,19 @@ export interface TenantSettings {
    * identically to today's behaviour.
    */
   defaultStrategy: 'capacity' | 'round_robin' | 'weighted';
+  /**
+   * Sprint 21 — Lead/Captain handoff policy. When TRUE (default),
+   * records on or after the pipeline's `isCaptainStart` stage are
+   * read-only for the Lead/Acquisition team. The UI enforces this
+   * from Sprint 23 onwards; the service layer remains permissive.
+   */
+  readOnlyAfterHandoff: boolean;
+  /**
+   * Sprint 21 — Lead/Captain handoff policy. When TRUE (default),
+   * moving a Lead backwards past the `isCaptainStart` boundary
+   * requires a transition request (Sprint 26's flow).
+   */
+  returnRequestRequired: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -198,6 +211,8 @@ export class TenantSettingsService {
     defaultDialCode: string;
     distributionRules: unknown;
     defaultStrategy: string;
+    readOnlyAfterHandoff?: boolean | null;
+    returnRequestRequired?: boolean | null;
     createdAt: Date;
     updatedAt: Date;
   }): TenantSettings {
@@ -212,6 +227,12 @@ export class TenantSettingsService {
       // by a hand-edit) silently falls back to 'capacity' so the
       // engine has a sane default.
       defaultStrategy: narrowDefaultStrategy(row.defaultStrategy),
+      // Sprint 21 — handoff policy flags. Defaults to TRUE match the
+      // schema-level DEFAULT TRUE; the optional `?? true` guards
+      // against rows that pre-date the 0054 migration (during
+      // upgrade-in-progress windows).
+      readOnlyAfterHandoff: row.readOnlyAfterHandoff ?? true,
+      returnRequestRequired: row.returnRequestRequired ?? true,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -417,6 +438,11 @@ export class TenantSettingsService {
       defaultDialCode: TenantSettingsService.FALLBACK_DIAL_CODE,
       distributionRules: [],
       defaultStrategy: 'capacity',
+      // Sprint 21 — handoff policy defaults match the 0054 migration's
+      // DEFAULT TRUE so behaviour is identical before and after the
+      // row materialises.
+      readOnlyAfterHandoff: true,
+      returnRequestRequired: true,
       createdAt: now,
       updatedAt: now,
     };

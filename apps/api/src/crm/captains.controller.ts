@@ -28,8 +28,12 @@ export class CaptainsController {
   @Get(':id')
   @RequireCapability('captain.read')
   @ResourceFieldGate('captain')
-  @ApiOperation({ summary: 'Get a captain by id' })
+  @ApiOperation({ summary: 'Get a captain by id (with journey context)' })
   getOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.captains.findByIdOrThrow(id);
+    // Sprint 23 — `findDetailByIdOrThrow` returns the captain row
+    // plus the underlying Lead's current stage / status and the
+    // pipeline's captain-start stage. Existing `findByIdOrThrow`
+    // (bare row) is preserved for internal callers (tests).
+    return this.captains.findDetailByIdOrThrow(id);
   }
 }

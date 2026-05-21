@@ -776,6 +776,8 @@
         "captainLost": "Marked as lost",
         "lostReasonLabel": "Lost reason",
         "viewCaptain": "View captain →",
+        "openJourney": "Open Journey →",
+        "postHandoffNotice": "This record is now on an Operations stage. Edits flow through the Captain page; the Lead view is kept as read-only history.",
         "quickActions": {
           "addAction": "+ Add action",
           "call": "Call",
@@ -2014,10 +2016,22 @@
       "detail": {
         "title": "Captain detail",
         "back": "Back to captains",
+        "openJourney": "Open Lead Journey",
         "tabs": {
           "summary": "Summary",
           "documents": "Documents",
           "trips": "Trips"
+        },
+        "journey": {
+          "title": "Current journey stage",
+          "stage": "Stage",
+          "currentStatus": "Current status",
+          "noStatus": "(no status set)",
+          "captainStartHere": "Captain starts here",
+          "owner": {
+            "lead": "Lead / Acquisition",
+            "operations": "Operations"
+          }
         },
         "firstTripAt": "First trip",
         "tripCount": "Total trips",
