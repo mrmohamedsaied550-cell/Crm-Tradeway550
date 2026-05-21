@@ -133,6 +133,117 @@ const HandoffRuleSchema = z.enum([
   'specific_owner',
 ]);
 
+/**
+ * Sprint 24 — milestone configuration on a status row. The schema
+ * accepts the full forward-compat shape (so admins can save any
+ * value an upcoming sprint will support), but Sprint 24's runtime
+ * only consumes the "safest subset":
+ *
+ *   - targetMetric:  'manual'
+ *   - timerStartsFrom: 'stage_entered' | 'status_entered'
+ *   - onMissedDeadline: 'mark_failed' | 'require_manual_review'
+ *
+ * Sprint 25 wires the tripCount / documentsApproved metrics + the
+ * additional onMissedDeadline branches; Sprint 24 just persists
+ * the JSONB shape so the Pipeline Builder admin UI can edit it
+ * ahead of those consumers landing.
+ */
+export const MILESTONE_TARGET_METRICS = ['manual', 'tripCount', 'documentsApproved'] as const;
+
+export const MILESTONE_TIMER_STARTS_FROM = [
+  'stage_entered',
+  'status_entered',
+  'first_trip',
+  'document_uploaded',
+] as const;
+
+export const MILESTONE_ON_MISSED_DEADLINE = [
+  'mark_failed',
+  'require_manual_review',
+  'freeze_previous_milestone',
+  'move_to_status',
+  'allow_manager_extension',
+] as const;
+
+/** Subset of MILESTONE_TARGET_METRICS the Sprint 24 runtime actually honours. */
+export const MILESTONE_TARGET_METRICS_SUPPORTED: ReadonlyArray<
+  (typeof MILESTONE_TARGET_METRICS)[number]
+> = ['manual'] as const;
+
+/** Subset of MILESTONE_TIMER_STARTS_FROM the Sprint 24 runtime actually honours. */
+export const MILESTONE_TIMER_STARTS_FROM_SUPPORTED: ReadonlyArray<
+  (typeof MILESTONE_TIMER_STARTS_FROM)[number]
+> = ['stage_entered', 'status_entered'] as const;
+
+/** Subset of MILESTONE_ON_MISSED_DEADLINE the Sprint 24 runtime actually honours. */
+export const MILESTONE_ON_MISSED_DEADLINE_SUPPORTED: ReadonlyArray<
+  (typeof MILESTONE_ON_MISSED_DEADLINE)[number]
+> = ['mark_failed', 'require_manual_review'] as const;
+
+export const MilestoneDefinitionSchema = z
+  .object({
+    /**
+     * Source of progress measurement.
+     *   - 'manual'             — operator marks complete (Sprint 24 wires this).
+     *   - 'tripCount'          — auto-completes on Captain.tripCount reaching target (Sprint 25).
+     *   - 'documentsApproved'  — auto-completes on captain document approval count (Sprint 25+).
+     */
+    targetMetric: z.enum(MILESTONE_TARGET_METRICS),
+    /** Goal value for measurable metrics (e.g. 25 trips). Ignored for `manual`. */
+    targetValue: z.number().int().min(1).max(1_000_000).optional(),
+    /** When the timer starts ticking. */
+    timerStartsFrom: z.enum(MILESTONE_TIMER_STARTS_FROM),
+    /** Deadline in days (1..365). Mutually exclusive with deadlineMinutes. */
+    deadlineDays: z.number().int().min(1).max(365).optional(),
+    /** Deadline in minutes (1..43200 = 30 days). Mutually exclusive with deadlineDays. */
+    deadlineMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(60 * 24 * 30)
+      .optional(),
+    /** What happens when the deadline passes unsatisfied. */
+    onMissedDeadline: z.enum(MILESTONE_ON_MISSED_DEADLINE),
+    /**
+     * `move_to_status` policy: which status code to move the lead onto
+     * when the deadline misses. Only meaningful when
+     * onMissedDeadline === 'move_to_status' (Sprint 24 runtime ignores).
+     */
+    moveToStatusOnMiss: z.string().trim().min(1).max(64).optional(),
+    /** Whether hitting this milestone counts toward operator payout. */
+    payoutEligible: z.boolean().optional(),
+    /** Whether hitting this milestone counts toward commission. */
+    commissionEligible: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((m, ctx) => {
+    if (m.deadlineDays === undefined && m.deadlineMinutes === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'milestone must specify either deadlineDays or deadlineMinutes',
+      });
+    }
+    if (m.deadlineDays !== undefined && m.deadlineMinutes !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'milestone must specify exactly one of deadlineDays or deadlineMinutes',
+      });
+    }
+    if (m.targetMetric !== 'manual' && m.targetValue === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `targetValue is required when targetMetric is '${m.targetMetric}'`,
+      });
+    }
+    if (m.onMissedDeadline === 'move_to_status' && m.moveToStatusOnMiss === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'moveToStatusOnMiss is required when onMissedDeadline=move_to_status',
+      });
+    }
+  });
+export type MilestoneDefinition = z.infer<typeof MilestoneDefinitionSchema>;
+
 export const SmartStatusRuleSchema = z
   .object({
     requiresFollowUp: z.boolean().optional(),
@@ -182,6 +293,13 @@ export const SmartStatusRuleSchema = z
     /** Free-form check identifiers the Sprint 2/3 engines resolve.
      *  Capped at 16 to prevent accidental admin blow-ups. */
     requiredChecks: z.array(z.string().trim().min(1).max(64)).max(16).optional(),
+    /**
+     * Sprint 24 — milestone configuration. When present, the status
+     * row behaves as a milestone: agents starting it stamp a
+     * `LeadMilestoneProgress` row. NULL/undefined = plain status
+     * (current Sprint 22 behaviour).
+     */
+    milestone: MilestoneDefinitionSchema.optional(),
   })
   .strict();
 export type SmartStatusRule = z.infer<typeof SmartStatusRuleSchema>;

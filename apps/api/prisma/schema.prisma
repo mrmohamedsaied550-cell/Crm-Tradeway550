@@ -106,6 +106,8 @@ model Tenant {
   leadPartnerTargets          LeadPartnerTarget[]
   /// Sprint M1 — Meta OAuth connections owned by this tenant.
   metaOAuthConnections        MetaOAuthConnection[]
+  /// Sprint 24 — per-lead milestone progress rows.
+  leadMilestoneProgress       LeadMilestoneProgress[]
 
   @@map("tenants")
 }
@@ -552,6 +554,9 @@ model User {
   /// Sprint 15 (D15) — back-relation for the most-recent branding
   /// update author. Soft-linked (SET NULL on user delete).
   brandedTenantSettings TenantSettings[] @relation("TenantBrandingUpdater")
+  /// Sprint 24 — milestone-progress rows this user resolved
+  /// (completed / failed / required-review). Soft-linked.
+  resolvedMilestones    LeadMilestoneProgress[] @relation("LeadMilestoneResolver")
 
   @@unique([tenantId, email])
   @@index([tenantId, status])
@@ -740,6 +745,8 @@ model PipelineStage {
   /// reference this stage as the FROM or TO side.
   transitionRequestsFrom LeadTransitionRequest[] @relation("LtrFromStage")
   transitionRequestsTo   LeadTransitionRequest[] @relation("LtrToStage")
+  /// Sprint 24 — milestone progress rows hung off this stage.
+  milestoneProgress      LeadMilestoneProgress[]
 
   @@unique([pipelineId, code])
   @@unique([pipelineId, order])
@@ -997,6 +1004,11 @@ model Lead {
   /// Phase D4 — D4.1: approval evidence rows attached to this lead.
   /// Empty until D4.5 wires the controlled-merge / approval flow.
   evidence              LeadEvidence[]
+  /// Sprint 24 — per-lead milestone progress rows. Empty for leads
+  /// that never started a milestone (most leads, until trip-count
+  /// milestones land in Sprint 25 and a lot of captains kick off
+  /// their first trip).
+  milestoneProgress     LeadMilestoneProgress[]
 
   // Phase D2 — D2.3: the lifelong @@unique([tenantId, phone]) was
   // dropped in favour of a PARTIAL UNIQUE INDEX scoped to OPEN
@@ -1093,6 +1105,78 @@ model LeadStageStatus {
   @@index([tenantId, leadId, createdAt(sort: Desc)])
   @@index([tenantId, stageId, status])
   @@map("lead_stage_statuses")
+}
+
+/// Sprint 24 — per-lead milestone instance. Tracks a lead's progress
+/// through a milestone configured on a status row (the definition
+/// lives at `PipelineStage.allowedStatuses[].milestone` JSONB). This
+/// table is the runtime state: one row per (lead × stage × status
+/// code) attempt that started a milestone.
+///
+/// `definitionSnapshot` freezes the milestone shape at start time so
+/// admin edits to the JSONB later don't shift in-flight progress.
+/// `dueAt` is computed from `startedAt + deadline*` at start; it's
+/// indexed so the future overdue-scanner (Sprint 25) can grab due
+/// rows cheaply. Sprint 24 only ships manual operator transitions —
+/// no scheduler, no auto-fire on stage entry, no trip-count metric.
+///
+/// State:
+///   - 'in_progress'      — timer running.
+///   - 'completed'        — operator confirmed milestone met.
+///   - 'failed'           — onMissedDeadline=mark_failed fired.
+///   - 'review_required'  — onMissedDeadline=require_manual_review fired.
+///   - 'cancelled'        — operator cancelled (rare; lead moved
+///                          off the milestone status before completion).
+///
+/// FORCE RLS on tenant_id (matches every other tenant-scoped table).
+model LeadMilestoneProgress {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  leadId String @map("lead_id") @db.Uuid
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  stageId String        @map("stage_id") @db.Uuid
+  stage   PipelineStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+
+  /// Status code (matches an entry in `PipelineStage.allowedStatuses`).
+  /// Free-form string per Sprint 22's snake_case rule.
+  statusCode String @map("status_code")
+
+  /// JSONB snapshot of the milestone definition at start time.
+  /// Shape: `MilestoneDefinition` from lead-stage-status.dto.ts.
+  definitionSnapshot Json @map("definition_snapshot")
+
+  /// When the timer started ticking. Anchored to the
+  /// `timerStartsFrom` policy in the snapshot.
+  startedAt DateTime @map("started_at") @db.Timestamptz(6)
+
+  /// `startedAt + deadlineDays` (or `+ deadlineMinutes`). Indexed
+  /// for the future overdue-scanner.
+  dueAt DateTime @map("due_at") @db.Timestamptz(6)
+
+  /// Lifecycle state — see model docstring for the union.
+  state String @default("in_progress")
+
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  failedAt    DateTime? @map("failed_at") @db.Timestamptz(6)
+  /// Optional operator note recorded at completion / failure /
+  /// review-required. NULL when the transition was silent.
+  resolutionNote String? @map("resolution_note")
+  /// Operator who recorded the resolution. NULL for scheduler-
+  /// triggered transitions (Sprint 25's overdue scanner will use
+  /// NULL to signal "automated"; Sprint 24 only sees manual writes).
+  resolvedByUserId String? @map("resolved_by_user_id") @db.Uuid
+  resolvedBy       User?   @relation("LeadMilestoneResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([tenantId, leadId])
+  @@index([tenantId, state, dueAt])
+  @@index([leadId, state])
+  @@map("lead_milestone_progress")
 }
 
 /// Phase D3 — D3.4: append-only lead-rotation history.

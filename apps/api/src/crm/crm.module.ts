@@ -28,6 +28,8 @@ import { LeadDocumentsService } from './lead-documents.service';
 import { LeadDocumentsController } from './lead-documents.controller';
 import { LeadPartnerTargetsService } from './lead-partner-targets.service';
 import { LeadPartnerTargetsController } from './lead-partner-targets.controller';
+import { LeadMilestonesService } from './milestones.service';
+import { MilestonesController } from './milestones.controller';
 
 /**
  * CRM Core module (C10 + C11 + C18 + C29 + P2-07).
@@ -51,6 +53,7 @@ import { LeadPartnerTargetsController } from './lead-partner-targets.controller'
     LeadTransitionRequestController,
     LeadDocumentsController,
     LeadPartnerTargetsController,
+    MilestonesController,
   ],
   providers: [
     LeadsService,
@@ -72,6 +75,7 @@ import { LeadPartnerTargetsController } from './lead-partner-targets.controller'
     LeadTransitionRequestService,
     LeadDocumentsService,
     LeadPartnerTargetsService,
+    LeadMilestonesService,
   ],
   exports: [
     LeadsService,
@@ -93,6 +97,7 @@ import { LeadPartnerTargetsController } from './lead-partner-targets.controller'
     LeadTransitionRequestService,
     LeadDocumentsService,
     LeadPartnerTargetsService,
+    LeadMilestonesService,
   ],
 })
 export class CrmModule {}
