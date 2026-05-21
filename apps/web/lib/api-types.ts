@@ -1265,8 +1265,53 @@ export interface PipelineStageRow {
    * (admin-configurable via Pipeline Builder).
    */
   terminalKind: 'won' | 'lost' | null;
+  /**
+   * Sprint 22 — D3 status catalogue. Array of
+   * `{ code, label, labelAr, ...optional SmartStatusRule fields }`
+   * objects. Null/undefined for stages without a catalogue
+   * configured.
+   */
+  allowedStatuses?: PipelineStageStatus[] | null;
+  /**
+   * Sprint 22 — D3 gate: when TRUE, the agent must have recorded
+   * a status row before moveStage out of this stage.
+   */
+  requireStatusOnExit?: boolean;
+  /**
+   * Sprint 21 — Lead/Captain handoff boundary. TRUE on exactly one
+   * stage per pipeline (DB partial unique). Sprint 22 admin UI
+   * lets operators set the flag.
+   */
+  isCaptainStart?: boolean;
+  /**
+   * Sprint 21 — optional per-stage ownership override. NULL means
+   * "use the convention" (order-based against `isCaptainStart`).
+   */
+  ownerKind?: 'lead' | 'operations' | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * Sprint 22 — entry in `PipelineStageRow.allowedStatuses`. Mirrors
+ * the API's `AllowedStatusEntrySchema` (lead-stage-status.dto.ts).
+ * The optional SmartStatusRule fields (`convertToCaptain`,
+ * `autoMoveStage`, etc.) are accepted in the JSONB for forward
+ * compatibility but most are NOT yet wired in production code —
+ * Sprint 22 only persists the shape; Sprints 23+ consume the
+ * individual knobs.
+ */
+export interface PipelineStageStatus {
+  code: string;
+  label: string;
+  labelAr: string;
+  /** Convert-to-captain knob; set-able via Sprint 22 UI, not yet read. */
+  convertToCaptain?: boolean;
+  /** Other SmartStatusRule knobs forward-compatible. */
+  requiresFollowUp?: boolean;
+  autoMoveStage?: boolean;
+  nextStageCode?: string;
+  requiresApproval?: boolean;
 }
 
 /**

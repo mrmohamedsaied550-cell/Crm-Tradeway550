@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { AllowedStatusesSchema } from './lead-stage-status.dto';
+
 /**
  * P2-07 — Pipeline Builder DTOs.
  *
@@ -63,6 +65,33 @@ export const UpdateStageSchema = z
     name: name.optional(),
     isTerminal: z.boolean().optional(),
     terminalKind: terminalKind.optional(),
+    /**
+     * Sprint 22 — full replacement of the stage's status catalogue.
+     * Validated by `AllowedStatusesSchema` (max 64 entries). The
+     * service guards removal: a code currently referenced by any
+     * `LeadStageStatus` row for this stage is rejected with
+     * `pipeline.stage.status.in_use`.
+     */
+    allowedStatuses: AllowedStatusesSchema.optional(),
+    /**
+     * Sprint 22 — admin can toggle the D3 `requireStatusOnExit`
+     * gate without dropping into raw SQL. Defaults to whatever the
+     * row currently has; pass `false` to disable, `true` to enable.
+     */
+    requireStatusOnExit: z.boolean().optional(),
+    /**
+     * Sprint 21 schema, wired in Sprint 22. Marks the Lead/Captain
+     * handoff stage. At most one TRUE per pipeline — the service
+     * catches the Sprint 21 partial-unique violation and surfaces
+     * it as `pipeline.stage.captain_start_already_set`.
+     */
+    isCaptainStart: z.boolean().optional(),
+    /**
+     * Sprint 21 schema, wired in Sprint 22. Optional per-stage
+     * override of the order-based ownership convention. NULL means
+     * "use the convention".
+     */
+    ownerKind: z.enum(['lead', 'operations']).nullable().optional(),
   })
   .strict();
 export type UpdateStageDto = z.infer<typeof UpdateStageSchema>;

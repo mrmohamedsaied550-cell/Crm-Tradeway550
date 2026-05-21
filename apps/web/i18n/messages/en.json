@@ -1941,13 +1941,57 @@
       "stageTerminalKindLost": "Lost",
       "stageStatusComingSoon": "Status options · soon",
       "stageStatusComingSoonTitle": "Per-stage statuses (e.g. Awaiting reply / Replied) are planned for a later iteration.",
+      "stageSettingsButton": "Configure",
+      "stageSettingsButtonWithCount": "Configure ({count})",
+      "stageSettingsButtonTitle": "Edit statuses, handoff and ownership for this stage",
+      "captainStartBadge": "Captain starts here",
+      "captainStartBadgeTitle": "Records on this stage and later belong to the Operations team",
       "moveUp": "Move up",
       "moveDown": "Move down",
       "deleteStageConfirm": "Delete this stage?",
       "noPipelines": "No pipelines yet",
       "selectPipelineHint": "Pick a pipeline from the list to edit its stages.",
       "deactivate": "Deactivate",
-      "activate": "Activate"
+      "activate": "Activate",
+      "stageSettings": {
+        "title": "Stage settings — {stage}",
+        "statuses": {
+          "title": "Status catalogue",
+          "subtitle": "Operational sub-states an agent can record while a lead sits on this stage.",
+          "add": "Add status",
+          "code": "Code",
+          "codeHint": "snake_case, e.g. docs_pending",
+          "labelEn": "Label (EN)",
+          "labelAr": "Label (AR)",
+          "convertToCaptain": "Captain trigger",
+          "convertToCaptainHint": "Reserved — wires in Sprint 23",
+          "remove": "Remove",
+          "empty": "No statuses configured yet. Click \"Add status\" to start.",
+          "inUseHint": "Codes referenced by historical lead-status rows cannot be removed; rename the label instead."
+        },
+        "policy": {
+          "title": "Stage policy",
+          "requireOnExit": "Require a status before exit",
+          "requireOnExitHint": "When enabled, the agent must record at least one status before moving the lead to a different stage."
+        },
+        "handoff": {
+          "title": "Handoff & ownership",
+          "isCaptainStart": "Captain starts here",
+          "isCaptainStartHint": "Marks this stage as the Lead → Captain handoff point. Only one stage per pipeline may carry this flag.",
+          "ownerKind": "Stage owner",
+          "ownerKindHint": "Override the order-based convention (Lead team before the handoff, Operations team from the handoff onwards).",
+          "ownerKindConvention": "Use the convention",
+          "ownerKindLead": "Lead / Acquisition team",
+          "ownerKindOperations": "Operations team"
+        },
+        "errors": {
+          "codeRequired": "Status row {row}: code is required.",
+          "codeFormat": "Status row {row}: code must be snake_case ASCII (start with a letter).",
+          "codeDuplicate": "Duplicate status code: \"{code}\".",
+          "labelRequired": "Status row {row}: English label is required.",
+          "labelArRequired": "Status row {row}: Arabic label is required."
+        }
+      }
     },
     "captains": {
       "title": "Captains",

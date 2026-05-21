@@ -1941,13 +1941,57 @@
       "stageTerminalKindLost": "خسارة",
       "stageStatusComingSoon": "خيارات الحالة · قريباً",
       "stageStatusComingSoonTitle": "حالات خاصة بكل مرحلة (مثل: بانتظار الرد / تم الرد) مخطّطة في تكرار لاحق.",
+      "stageSettingsButton": "إعدادات",
+      "stageSettingsButtonWithCount": "إعدادات ({count})",
+      "stageSettingsButtonTitle": "تحرير الحالات والتسليم والملكية لهذه المرحلة",
+      "captainStartBadge": "يبدأ الكابتن هنا",
+      "captainStartBadgeTitle": "السجلات في هذه المرحلة وما بعدها تخصّ فريق العمليات",
       "moveUp": "نقل لأعلى",
       "moveDown": "نقل لأسفل",
       "deleteStageConfirm": "هل تريد حذف هذه المرحلة؟",
       "noPipelines": "لا توجد خطوط أنابيب بعد",
       "selectPipelineHint": "اختر خط أنابيب من القائمة لتحرير مراحله.",
       "deactivate": "تعطيل",
-      "activate": "تفعيل"
+      "activate": "تفعيل",
+      "stageSettings": {
+        "title": "إعدادات المرحلة — {stage}",
+        "statuses": {
+          "title": "قائمة الحالات",
+          "subtitle": "الحالات الفرعية التشغيلية التي يسجلها العميل أثناء وجود العميل في هذه المرحلة.",
+          "add": "إضافة حالة",
+          "code": "الرمز",
+          "codeHint": "snake_case، مثال: docs_pending",
+          "labelEn": "التسمية (EN)",
+          "labelAr": "التسمية (AR)",
+          "convertToCaptain": "مفتاح تحويل الكابتن",
+          "convertToCaptainHint": "محجوز — يتم الربط في Sprint 23",
+          "remove": "حذف",
+          "empty": "لا توجد حالات بعد. اضغط \"إضافة حالة\" للبدء.",
+          "inUseHint": "الرموز المُشار إليها من سجلات حالات سابقة لا يمكن حذفها؛ غيّر التسمية بدلاً من ذلك."
+        },
+        "policy": {
+          "title": "سياسة المرحلة",
+          "requireOnExit": "اشتراط حالة قبل الخروج",
+          "requireOnExitHint": "عند التفعيل، يجب أن يُسجّل العميل حالة واحدة على الأقل قبل نقل العميل إلى مرحلة أخرى."
+        },
+        "handoff": {
+          "title": "التسليم والملكية",
+          "isCaptainStart": "بداية الكابتن هنا",
+          "isCaptainStartHint": "تحدّد هذه المرحلة كنقطة التسليم من فريق Lead إلى فريق العمليات. مرحلة واحدة فقط في خط الأنابيب يمكنها حمل هذه العلامة.",
+          "ownerKind": "مالك المرحلة",
+          "ownerKindHint": "تجاوز للقاعدة المبنية على الترتيب (فريق Lead قبل التسليم، فريق العمليات من التسليم فما بعد).",
+          "ownerKindConvention": "استخدم القاعدة الافتراضية",
+          "ownerKindLead": "فريق Lead / الاكتساب",
+          "ownerKindOperations": "فريق العمليات"
+        },
+        "errors": {
+          "codeRequired": "صف الحالة {row}: الرمز مطلوب.",
+          "codeFormat": "صف الحالة {row}: الرمز يجب أن يكون snake_case ASCII (يبدأ بحرف).",
+          "codeDuplicate": "رمز حالة مكرر: \"{code}\".",
+          "labelRequired": "صف الحالة {row}: التسمية الإنجليزية مطلوبة.",
+          "labelArRequired": "صف الحالة {row}: التسمية العربية مطلوبة."
+        }
+      }
     },
     "captains": {
       "title": "الكباتن",

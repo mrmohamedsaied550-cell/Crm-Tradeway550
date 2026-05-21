@@ -318,25 +318,86 @@ export class PipelinesService {
           message: 'terminalKind can only be set on a terminal stage (isTerminal=true)',
         });
       }
-      const updated = await tx.pipelineStage.update({
-        where: { id: stageId },
-        data: {
-          ...(dto.name !== undefined && { name: dto.name }),
-          ...(dto.isTerminal !== undefined && { isTerminal: dto.isTerminal }),
-          ...(dto.terminalKind !== undefined && { terminalKind: dto.terminalKind }),
-          // If the patch made the stage non-terminal, defensively
-          // null out terminalKind even if the caller didn't pass it.
-          ...(dto.isTerminal === false && dto.terminalKind === undefined && { terminalKind: null }),
-        },
-      });
-      await this.audit.writeInTx(tx, tenantId, {
-        action: 'pipeline.stage.updated',
-        entityType: 'pipeline_stage',
-        entityId: stageId,
-        actorUserId,
-        payload: { changes: Object.keys(dto) } as Prisma.InputJsonValue,
-      });
-      return updated;
+
+      // Sprint 22 — in-use guard for status removal. When the patch
+      // shrinks the catalogue, any code currently referenced by a
+      // historical `LeadStageStatus` row for this stage blocks the
+      // removal. Operators wanting to retire a code can rename its
+      // label or wait for leads to move past it (a soft-archive
+      // affordance lands in a later sprint).
+      if (dto.allowedStatuses !== undefined) {
+        const beforeCatalogue = (before.allowedStatuses ?? []) as { code: string }[];
+        const beforeCodes = new Set(beforeCatalogue.map((s) => s.code));
+        const afterCodes = new Set(dto.allowedStatuses.map((s) => s.code));
+        const removed = [...beforeCodes].filter((c) => !afterCodes.has(c));
+        if (removed.length > 0) {
+          const inUseCount = await tx.leadStageStatus.count({
+            where: { stageId, status: { in: removed } },
+          });
+          if (inUseCount > 0) {
+            throw new ConflictException({
+              code: 'pipeline.stage.status.in_use',
+              message:
+                `Cannot remove status code(s) ${removed.join(', ')} — ` +
+                `${inUseCount} historical lead-status row(s) reference them.`,
+            });
+          }
+        }
+      }
+
+      try {
+        const updated = await tx.pipelineStage.update({
+          where: { id: stageId },
+          data: {
+            ...(dto.name !== undefined && { name: dto.name }),
+            ...(dto.isTerminal !== undefined && { isTerminal: dto.isTerminal }),
+            ...(dto.terminalKind !== undefined && { terminalKind: dto.terminalKind }),
+            // If the patch made the stage non-terminal, defensively
+            // null out terminalKind even if the caller didn't pass it.
+            ...(dto.isTerminal === false &&
+              dto.terminalKind === undefined && { terminalKind: null }),
+            // Sprint 22 — admin write surface for the D3 status
+            // catalogue + the Sprint 21 captain-start / ownerKind
+            // metadata. Each is patch-only: omit to leave the
+            // existing value untouched.
+            ...(dto.allowedStatuses !== undefined && {
+              allowedStatuses: dto.allowedStatuses as unknown as Prisma.InputJsonValue,
+            }),
+            ...(dto.requireStatusOnExit !== undefined && {
+              requireStatusOnExit: dto.requireStatusOnExit,
+            }),
+            ...(dto.isCaptainStart !== undefined && { isCaptainStart: dto.isCaptainStart }),
+            ...(dto.ownerKind !== undefined && { ownerKind: dto.ownerKind }),
+          },
+        });
+        await this.audit.writeInTx(tx, tenantId, {
+          action: 'pipeline.stage.updated',
+          entityType: 'pipeline_stage',
+          entityId: stageId,
+          actorUserId,
+          payload: { changes: Object.keys(dto) } as Prisma.InputJsonValue,
+        });
+        return updated;
+      } catch (err) {
+        // Sprint 22 — the Sprint 21 partial unique index on
+        // (pipelineId) WHERE is_captain_start = TRUE raises P2002
+        // when an admin tries to mark a second stage as the
+        // captain-start. Surface a clean error so the UI can show
+        // an actionable message.
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2002' &&
+          dto.isCaptainStart === true
+        ) {
+          throw new ConflictException({
+            code: 'pipeline.stage.captain_start_already_set',
+            message:
+              'Another stage in this pipeline is already marked as the captain-start. ' +
+              'Clear that flag first before marking this one.',
+          });
+        }
+        throw err;
+      }
     });
   }
 
