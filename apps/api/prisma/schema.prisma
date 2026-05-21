@@ -707,6 +707,28 @@ model PipelineStage {
   /// Builder.
   lifecycleCategory    String?  @map("lifecycle_category")
 
+  /// Sprint 21 — Lead/Captain handoff boundary. When TRUE, this
+  /// stage marks the point where the journey transitions from the
+  /// Lead/Acquisition team to the Operations team. Records on this
+  /// stage or later (by `order`) are Operations-owned; records on
+  /// earlier stages are Lead-owned. At most one stage per pipeline
+  /// may carry the flag — enforced by a partial unique index
+  /// (CREATE UNIQUE INDEX … WHERE is_captain_start = TRUE) in the
+  /// 0054 migration. Backfill in the same migration sets TRUE on
+  /// every stage with `code='converted'` so the implicit current
+  /// handoff semantics are preserved for existing tenants. Inert
+  /// at the engine level in Sprint 21 — consumers wire in Sprints
+  /// 22 (admin UI), 23 (Operations workspace), 26 (return request).
+  isCaptainStart       Boolean  @default(false) @map("is_captain_start")
+
+  /// Sprint 21 — optional per-stage ownership override. NULL means
+  /// "use the convention": stages before the `isCaptainStart`
+  /// boundary are Lead-owned, stages from the boundary onwards are
+  /// Operations-owned. When set, overrides the convention. Enum is
+  /// enforced by a CHECK constraint at the DB layer
+  /// (`'lead' | 'operations'`).
+  ownerKind            String?  @map("owner_kind")
+
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2742,6 +2764,23 @@ model TenantSettings {
   brandUpdatedAt         DateTime? @map("brand_updated_at") @db.Timestamptz(6)
   brandUpdatedById       String?   @map("brand_updated_by_id") @db.Uuid
   brandUpdatedBy         User?     @relation("TenantBrandingUpdater", fields: [brandUpdatedById], references: [id], onDelete: SetNull)
+
+  /// Sprint 21 — Lead/Captain handoff policy. When TRUE (the
+  /// default), records on or after the pipeline's `isCaptainStart`
+  /// stage are read-only for the Lead/Acquisition team. The UI
+  /// enforces this from Sprint 23 onwards; the service layer
+  /// remains permissive in Sprint 21 to preserve current behavior.
+  /// Setting to FALSE lets the Lead Team continue editing
+  /// post-handoff (rare; useful for tenants without a strict
+  /// separation).
+  readOnlyAfterHandoff   Boolean  @default(true) @map("read_only_after_handoff")
+
+  /// Sprint 21 — Lead/Captain handoff policy. When TRUE (the
+  /// default), moving a Lead backwards past the `isCaptainStart`
+  /// boundary requires a transition request (Sprint 26's flow).
+  /// Setting to FALSE skips the request and allows the move
+  /// directly. Inert in Sprint 21 — wired in Sprint 26.
+  returnRequestRequired  Boolean  @default(true) @map("return_request_required")
 
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
