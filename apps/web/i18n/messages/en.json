@@ -2070,6 +2070,20 @@
           "duplicate": "Trip already recorded — counted as duplicate.",
           "recorded": "Trip recorded.",
           "noTrips": "No trips yet"
+        },
+        "milestones": {
+          "title": "Active milestones",
+          "count": "{count} open",
+          "metric": {
+            "manual": "Manual milestone",
+            "tripCount": "Trip-count milestone",
+            "documentsApproved": "Documents-approved milestone"
+          },
+          "progress": "{current} of {target} trips",
+          "manualResolveHint": "Operator marks this milestone complete.",
+          "timeLeft": "{remaining} left",
+          "overdue": "Overdue",
+          "dueAt": "Due {date}"
         }
       }
     },

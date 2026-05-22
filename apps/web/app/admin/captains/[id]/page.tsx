@@ -18,6 +18,8 @@ import type {
   CaptainDocument,
   CaptainDocumentStatus,
   CaptainTripRow,
+  LeadMilestoneProgressRow,
+  MilestoneDefinitionShape,
 } from '@/lib/api-types';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +32,33 @@ function statusTone(s: CaptainDocumentStatus): 'healthy' | 'warning' | 'breach' 
   if (s === 'rejected') return 'breach';
   if (s === 'expired') return 'inactive';
   return 'warning';
+}
+
+/**
+ * Sprint 25 — current progress for a trip-count milestone.
+ * Anchored on Captain.tripCount; for first_trip-anchored definitions
+ * this is identical to the count of trips since startedAt (because
+ * tripCount went 0 → 1 at start).
+ */
+function milestoneProgress(
+  def: MilestoneDefinitionShape,
+  captainTripCount: number,
+): { current: number; target: number | null } | null {
+  if (def.targetMetric === 'tripCount') {
+    return { current: captainTripCount, target: def.targetValue ?? null };
+  }
+  return null;
+}
+
+/** Format milliseconds as a compact "Nd Nh" / "Nh Nm" string. */
+function formatRemaining(ms: number): string {
+  const abs = Math.abs(ms);
+  const days = Math.floor(abs / 86_400_000);
+  const hours = Math.floor((abs % 86_400_000) / 3_600_000);
+  const minutes = Math.floor((abs % 3_600_000) / 60_000);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
 }
 
 /**
@@ -371,6 +400,14 @@ export default function CaptainDetailPage(): JSX.Element {
         </section>
       ) : null}
 
+      {!loading &&
+      captain &&
+      tab === 'summary' &&
+      captain.milestones &&
+      captain.milestones.length > 0 ? (
+        <MilestonesSection rows={captain.milestones} tripCount={captain.tripCount} />
+      ) : null}
+
       {!loading && tab === 'documents' ? (
         <section className="flex flex-col gap-3">
           <div className="flex justify-end">
@@ -573,5 +610,101 @@ export default function CaptainDetailPage(): JSX.Element {
         </form>
       </Modal>
     </div>
+  );
+}
+
+/**
+ * Sprint 25 — milestones panel on the Captain summary tab.
+ *
+ * Renders each in-progress LeadMilestoneProgress row with:
+ *   - the configured target (e.g. "25 trips") and the captain's
+ *     current value
+ *   - a progress bar for measurable metrics
+ *   - the time remaining until `dueAt`, or an "overdue" badge once
+ *     the clock has passed
+ *
+ * The deadline is read from the row, not hardcoded — admins control
+ * it via the JSONB definition on the host status.
+ */
+function MilestonesSection({
+  rows,
+  tripCount,
+}: {
+  rows: LeadMilestoneProgressRow[];
+  tripCount: number;
+}): JSX.Element {
+  const t = useTranslations('admin.captains.detail.milestones');
+  const now = Date.now();
+  return (
+    <section className="max-w-2xl rounded-lg border border-surface-border bg-surface-card p-4 shadow-card">
+      <header className="mb-3 flex items-center justify-between gap-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
+          {t('title')}
+        </h3>
+        <span className="text-xs text-ink-tertiary">{t('count', { count: rows.length })}</span>
+      </header>
+      <ul className="flex flex-col gap-3">
+        {rows.map((row) => {
+          const def = row.definitionSnapshot;
+          const due = new Date(row.dueAt).getTime();
+          const remaining = due - now;
+          const overdue = remaining <= 0;
+          const progress = milestoneProgress(def, tripCount);
+          const pct =
+            progress && progress.target
+              ? Math.min(100, Math.round((progress.current / progress.target) * 100))
+              : null;
+          return (
+            <li
+              key={row.id}
+              className="flex flex-col gap-2 rounded-md border border-surface-border bg-surface px-3 py-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col">
+                  <span className="font-mono text-xs text-ink-primary">{row.statusCode}</span>
+                  <span className="text-xs text-ink-tertiary">
+                    {t(`metric.${def.targetMetric}`)}
+                  </span>
+                </div>
+                {overdue ? (
+                  <Badge tone="breach">{t('overdue')}</Badge>
+                ) : (
+                  <Badge tone="info">
+                    {t('timeLeft', { remaining: formatRemaining(remaining) })}
+                  </Badge>
+                )}
+              </div>
+              {progress && progress.target ? (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-xs text-ink-secondary">
+                    <span>
+                      {t('progress', {
+                        current: progress.current,
+                        target: progress.target,
+                      })}
+                    </span>
+                    <span>{pct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-border">
+                    <div
+                      className={cn(
+                        'h-full rounded-full',
+                        overdue ? 'bg-status-breach' : 'bg-status-info',
+                      )}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-ink-tertiary">{t('manualResolveHint')}</p>
+              )}
+              <p className="text-[11px] text-ink-tertiary">
+                {t('dueAt', { date: new Date(row.dueAt).toLocaleString() })}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

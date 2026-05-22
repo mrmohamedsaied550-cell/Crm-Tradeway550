@@ -607,6 +607,14 @@ export interface Captain {
    * configured handoff point (legacy / custom pipelines).
    */
   captainStartStage?: CaptainStartStageContext | null;
+  /**
+   * Sprint 25 — in-progress milestone rows for the captain's lead
+   * (no resolved rows). Empty when no milestones are configured /
+   * started. Always present (`[]` when none); the detail endpoint
+   * eagerly loads the rows so the UI can render countdown + progress
+   * without a second round-trip.
+   */
+  milestones?: LeadMilestoneProgressRow[];
 }
 
 export interface CaptainLeadContext {
@@ -644,6 +652,55 @@ export interface CaptainStartStageContext {
   name: string;
   order: number;
   ownerKind: 'lead' | 'operations' | null;
+}
+
+// ───── Lead milestones (Sprint 24 + Sprint 25) ─────
+
+/**
+ * Shape of a milestone definition (lives on
+ * `PipelineStage.allowedStatuses[].milestone`). Mirrors
+ * `MilestoneDefinitionSchema` from the API. Forward-compat — fields
+ * unused by Sprint 25 are present so the UI can render configured-but-
+ * not-yet-active rows.
+ */
+export interface MilestoneDefinitionShape {
+  targetMetric: 'manual' | 'tripCount' | 'documentsApproved';
+  targetValue?: number;
+  timerStartsFrom: 'stage_entered' | 'status_entered' | 'first_trip';
+  deadlineDays?: number;
+  deadlineMinutes?: number;
+  onMissedDeadline:
+    | 'mark_failed'
+    | 'require_manual_review'
+    | 'move_to_status'
+    | 'allow_manager_extension'
+    | 'freeze_previous_milestone';
+  moveToStatusOnMiss?: string;
+  payoutEligible?: boolean;
+  commissionEligible?: boolean;
+}
+
+export type LeadMilestoneState =
+  | 'in_progress'
+  | 'completed'
+  | 'failed'
+  | 'review_required'
+  | 'cancelled';
+
+/**
+ * Sprint 24 — runtime row of a milestone instance for a lead. The
+ * `definitionSnapshot` is the JSONB shape the row was started with;
+ * later admin edits to the catalogue don't mutate in-flight progress.
+ * The Captain detail page reads these to render progress / deadline.
+ */
+export interface LeadMilestoneProgressRow {
+  id: string;
+  stageId: string;
+  statusCode: string;
+  definitionSnapshot: MilestoneDefinitionShape;
+  startedAt: string;
+  dueAt: string;
+  state: LeadMilestoneState;
 }
 
 // ───── Captain documents + trips (P2-09) ─────

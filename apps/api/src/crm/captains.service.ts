@@ -163,7 +163,25 @@ export class CaptainsService {
             select: { id: true, code: true, name: true, order: true, ownerKind: true },
           })
         : null;
-      return { ...captain, captainStartStage };
+      // Sprint 25 — surface in-progress milestones (manual + auto-fired)
+      // for the lead the captain is anchored to. The Captain detail
+      // page reads progress / deadline / overdue off these rows.
+      const milestones = captain.lead?.id
+        ? await tx.leadMilestoneProgress.findMany({
+            where: { leadId: captain.lead.id, state: 'in_progress' },
+            orderBy: { dueAt: 'asc' },
+            select: {
+              id: true,
+              stageId: true,
+              statusCode: true,
+              definitionSnapshot: true,
+              startedAt: true,
+              dueAt: true,
+              state: true,
+            },
+          })
+        : [];
+      return { ...captain, captainStartStage, milestones };
     });
   }
 

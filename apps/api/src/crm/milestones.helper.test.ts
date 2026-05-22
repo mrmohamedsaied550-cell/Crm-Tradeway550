@@ -179,18 +179,33 @@ describe('Sprint 24 — isMilestoneRuntimeSupported', () => {
     );
   });
 
-  it('rejects tripCount metric (Sprint 25 wires it)', () => {
+  it('accepts tripCount metric with a positive targetValue (Sprint 25)', () => {
     assert.equal(
       isMilestoneRuntimeSupported(def({ targetMetric: 'tripCount', targetValue: 25 })),
+      true,
+    );
+  });
+
+  it('rejects tripCount metric when targetValue is missing', () => {
+    assert.equal(isMilestoneRuntimeSupported(def({ targetMetric: 'tripCount' })), false);
+  });
+
+  it('rejects tripCount metric when targetValue is zero or negative', () => {
+    assert.equal(
+      isMilestoneRuntimeSupported(def({ targetMetric: 'tripCount', targetValue: 0 })),
+      false,
+    );
+    assert.equal(
+      isMilestoneRuntimeSupported(def({ targetMetric: 'tripCount', targetValue: -1 })),
       false,
     );
   });
 
-  it('rejects first_trip timer (Sprint 25 wires it)', () => {
-    assert.equal(isMilestoneRuntimeSupported(def({ timerStartsFrom: 'first_trip' })), false);
+  it('accepts first_trip timer (Sprint 25)', () => {
+    assert.equal(isMilestoneRuntimeSupported(def({ timerStartsFrom: 'first_trip' })), true);
   });
 
-  it('rejects move_to_status policy (Sprint 25+)', () => {
+  it('rejects move_to_status policy (Sprint 26+)', () => {
     assert.equal(
       isMilestoneRuntimeSupported(
         def({ onMissedDeadline: 'move_to_status', moveToStatusOnMiss: 'dft' }),

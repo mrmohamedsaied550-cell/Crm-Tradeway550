@@ -165,17 +165,20 @@ export const MILESTONE_ON_MISSED_DEADLINE = [
   'allow_manager_extension',
 ] as const;
 
-/** Subset of MILESTONE_TARGET_METRICS the Sprint 24 runtime actually honours. */
+/** Subset of MILESTONE_TARGET_METRICS the runtime actually honours.
+ *  Sprint 24 shipped 'manual'; Sprint 25 broadens to 'tripCount'. */
 export const MILESTONE_TARGET_METRICS_SUPPORTED: ReadonlyArray<
   (typeof MILESTONE_TARGET_METRICS)[number]
-> = ['manual'] as const;
+> = ['manual', 'tripCount'] as const;
 
-/** Subset of MILESTONE_TIMER_STARTS_FROM the Sprint 24 runtime actually honours. */
+/** Subset of MILESTONE_TIMER_STARTS_FROM the runtime actually honours.
+ *  Sprint 24 shipped 'stage_entered' + 'status_entered'; Sprint 25
+ *  broadens to 'first_trip' (auto-fired from CaptainTripsService.recordTrip). */
 export const MILESTONE_TIMER_STARTS_FROM_SUPPORTED: ReadonlyArray<
   (typeof MILESTONE_TIMER_STARTS_FROM)[number]
-> = ['stage_entered', 'status_entered'] as const;
+> = ['stage_entered', 'status_entered', 'first_trip'] as const;
 
-/** Subset of MILESTONE_ON_MISSED_DEADLINE the Sprint 24 runtime actually honours. */
+/** Subset of MILESTONE_ON_MISSED_DEADLINE the runtime actually honours. */
 export const MILESTONE_ON_MISSED_DEADLINE_SUPPORTED: ReadonlyArray<
   (typeof MILESTONE_ON_MISSED_DEADLINE)[number]
 > = ['mark_failed', 'require_manual_review'] as const;

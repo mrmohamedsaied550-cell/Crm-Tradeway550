@@ -29,6 +29,7 @@ import { LeadDocumentsController } from './lead-documents.controller';
 import { LeadPartnerTargetsService } from './lead-partner-targets.service';
 import { LeadPartnerTargetsController } from './lead-partner-targets.controller';
 import { LeadMilestonesService } from './milestones.service';
+import { LeadMilestonesSchedulerService } from './milestones.scheduler';
 import { MilestonesController } from './milestones.controller';
 
 /**
@@ -76,6 +77,7 @@ import { MilestonesController } from './milestones.controller';
     LeadDocumentsService,
     LeadPartnerTargetsService,
     LeadMilestonesService,
+    LeadMilestonesSchedulerService,
   ],
   exports: [
     LeadsService,
@@ -98,6 +100,7 @@ import { MilestonesController } from './milestones.controller';
     LeadDocumentsService,
     LeadPartnerTargetsService,
     LeadMilestonesService,
+    LeadMilestonesSchedulerService,
   ],
 })
 export class CrmModule {}

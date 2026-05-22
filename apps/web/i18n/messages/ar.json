@@ -2070,6 +2070,20 @@
           "duplicate": "الرحلة مسجّلة سابقًا — تُحتسب كمكرّرة.",
           "recorded": "تم تسجيل الرحلة.",
           "noTrips": "لا توجد رحلات بعد"
+        },
+        "milestones": {
+          "title": "الأهداف النشطة",
+          "count": "{count} مفتوحة",
+          "metric": {
+            "manual": "هدف يدوي",
+            "tripCount": "هدف عدد الرحلات",
+            "documentsApproved": "هدف اعتماد المستندات"
+          },
+          "progress": "{current} من {target} رحلة",
+          "manualResolveHint": "يُغلق المشغّل هذا الهدف يدويًا.",
+          "timeLeft": "متبقّي {remaining}",
+          "overdue": "متأخر",
+          "dueAt": "الموعد {date}"
         }
       }
     },
