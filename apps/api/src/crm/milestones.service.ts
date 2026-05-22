@@ -1,11 +1,21 @@
 /**
- * Sprint 24 — LeadMilestonesService.
+ * LeadMilestonesService — Sprint 24 (foundation) + Sprint 25 (auto-fire
+ * + scheduler hooks).
  *
- * Manual operator surface for the milestone foundation: start /
- * complete / fail / require-review. The auto-fire-on-trip /
- * auto-fire-on-stage-entry + scheduled overdue scanner are Sprint 25
- * territory; this service only ships the explicit operator
- * transitions.
+ * Sprint 24 shipped the manual operator surface (start / complete /
+ * fail / require-review / cancel). Sprint 25 adds two automated
+ * pathways:
+ *   - `applyTripsToCaptain` — called from `CaptainTripsService.recordTrip`
+ *     inside the same transaction. On the captain's first trip, it
+ *     auto-starts any milestone configured on the lead's current
+ *     status that uses `timerStartsFrom='first_trip'` + `targetMetric='tripCount'`.
+ *     On every trip (first or not), it auto-completes in-progress
+ *     trip-count milestones for the lead whose target is now met.
+ *   - `runDeadlineScan` — called from `LeadMilestonesSchedulerService`
+ *     once per minute. Scans in-progress rows past their `dueAt` and
+ *     applies the `onMissedDeadline` policy via `nextStateOnDeadlineMiss`
+ *     (mark_failed / require_manual_review only — wider policies are
+ *     Sprint 26+).
  *
  * State machine (DB-stored — UI overlays a synthetic `overdue` when
  * `in_progress` + past dueAt; see `milestones.helper.ts`):
@@ -18,13 +28,16 @@
  * level: re-applying the same resolution returns the row unchanged.
  * Crossing resolutions (`complete` then `fail`) throws.
  *
- * Capability gating happens at the controller layer.
+ * Capability gating happens at the controller layer. Auto-fire and
+ * scheduler pathways run with `actorUserId=null` to mark the row as
+ * system-driven (see `LeadMilestoneProgress.resolvedByUserId`).
  */
 
 import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -33,7 +46,12 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { requireTenantId } from '../tenants/tenant-context';
 import { MilestoneDefinitionSchema, type MilestoneDefinition } from './lead-stage-status.dto';
-import { computeDueAt } from './milestones.helper';
+import {
+  computeDueAt,
+  isMilestoneRuntimeSupported,
+  isOverdueProgress,
+  nextStateOnDeadlineMiss,
+} from './milestones.helper';
 
 export interface StartMilestoneInput {
   leadId: string;
@@ -52,6 +70,8 @@ export interface ResolveMilestoneInput {
 
 @Injectable()
 export class LeadMilestonesService {
+  private readonly logger = new Logger(LeadMilestonesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -250,5 +270,264 @@ export class LeadMilestonesService {
       });
       return updated;
     });
+  }
+
+  // ─── Sprint 25 — auto-fire on trip events ────────────────────────
+
+  /**
+   * Hook called from `CaptainTripsService.recordTrip` INSIDE the trip
+   * ingest transaction. Responsibilities:
+   *
+   *   1. Auto-start (only when `isFirst === true`): scan the lead's
+   *      current stage's status catalogue for a milestone definition
+   *      tied to the lead's CURRENT status code with
+   *      `targetMetric='tripCount'` AND `timerStartsFrom='first_trip'`.
+   *      If found and no `in_progress` row exists for the same
+   *      (leadId, stageId, statusCode), create one with
+   *      `startedAt = occurredAt` (the trip time, not "now").
+   *
+   *   2. Auto-complete (every call): for every `in_progress` row on
+   *      this lead whose snapshot.targetMetric='tripCount', mark the
+   *      row `completed` if `tripCount >= snapshot.targetValue`.
+   *
+   * Runs inside the caller's `tx` so the trip insert + milestone
+   * mutations land atomically. Returns a brief summary the caller can
+   * log; it does NOT throw on a missing lead / stage / status — those
+   * are silent no-ops so the trip ingest path never fails on the
+   * milestone hook.
+   *
+   * `actorUserId=null` marks the rows as system-driven (operator-led
+   * resolution still flows through `complete` / `fail`).
+   */
+  async applyTripsToCaptain(
+    tx: Prisma.TransactionClient,
+    args: {
+      leadId: string;
+      tripCount: number;
+      isFirst: boolean;
+      occurredAt: Date;
+      actorUserId: string | null;
+    },
+  ): Promise<{ started: number; completed: number }> {
+    const tenantId = requireTenantId();
+    let started = 0;
+    let completed = 0;
+
+    // 1. Auto-start (first trip only). We need the lead's current
+    //    stageId + current statusCode. Both can be null/missing —
+    //    a freshly converted lead may not have a status set yet —
+    //    so each lookup is defensive.
+    if (args.isFirst) {
+      const lead = await tx.lead.findUnique({
+        where: { id: args.leadId },
+        select: {
+          stageId: true,
+          currentStageStatus: { select: { status: true } },
+        },
+      });
+      const statusCode = lead?.currentStageStatus?.status ?? null;
+      if (lead && statusCode) {
+        const stage = await tx.pipelineStage.findUnique({
+          where: { id: lead.stageId },
+          select: { allowedStatuses: true },
+        });
+        const catalogue = Array.isArray(stage?.allowedStatuses)
+          ? (stage!.allowedStatuses as Array<Record<string, unknown>>)
+          : [];
+        const entry = catalogue.find((row) => row?.['code'] === statusCode);
+        const rawMilestone = (entry as { milestone?: unknown } | undefined)?.milestone;
+        if (rawMilestone !== undefined && rawMilestone !== null) {
+          const parsed = MilestoneDefinitionSchema.safeParse(rawMilestone);
+          if (
+            parsed.success &&
+            parsed.data.targetMetric === 'tripCount' &&
+            parsed.data.timerStartsFrom === 'first_trip' &&
+            isMilestoneRuntimeSupported(parsed.data)
+          ) {
+            // Skip when an in_progress row already exists for the
+            // same (lead, stage, status) triple — a second first-trip
+            // event would only happen if firstTripAt was somehow
+            // re-nulled, but the guard keeps the hook idempotent.
+            const existing = await tx.leadMilestoneProgress.findFirst({
+              where: {
+                leadId: args.leadId,
+                stageId: lead.stageId,
+                statusCode,
+                state: 'in_progress',
+              },
+              select: { id: true },
+            });
+            if (!existing) {
+              const dueAt = computeDueAt(args.occurredAt, parsed.data);
+              const created = await tx.leadMilestoneProgress.create({
+                data: {
+                  tenantId,
+                  leadId: args.leadId,
+                  stageId: lead.stageId,
+                  statusCode,
+                  definitionSnapshot: rawMilestone as Prisma.InputJsonValue,
+                  startedAt: args.occurredAt,
+                  dueAt,
+                  state: 'in_progress',
+                },
+                select: { id: true },
+              });
+              await this.audit.writeInTx(tx, tenantId, {
+                action: 'lead.milestone.auto_started',
+                entityType: 'lead_milestone_progress',
+                entityId: created.id,
+                actorUserId: args.actorUserId,
+                payload: {
+                  leadId: args.leadId,
+                  stageId: lead.stageId,
+                  statusCode,
+                  trigger: 'first_trip',
+                  dueAt: dueAt.toISOString(),
+                } as Prisma.InputJsonValue,
+              });
+              started += 1;
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Auto-complete. Pull every in_progress row for the lead and
+    //    check the snapshot. We parse defensively — a malformed
+    //    snapshot is left alone (operator can still resolve it
+    //    manually).
+    const open = await tx.leadMilestoneProgress.findMany({
+      where: { leadId: args.leadId, state: 'in_progress' },
+      select: { id: true, stageId: true, statusCode: true, definitionSnapshot: true },
+    });
+    const now = new Date();
+    for (const row of open) {
+      const parsed = MilestoneDefinitionSchema.safeParse(row.definitionSnapshot);
+      if (!parsed.success) continue;
+      if (parsed.data.targetMetric !== 'tripCount') continue;
+      const target = parsed.data.targetValue;
+      if (typeof target !== 'number' || target < 1) continue;
+      if (args.tripCount < target) continue;
+
+      await tx.leadMilestoneProgress.update({
+        where: { id: row.id },
+        data: { state: 'completed', completedAt: now },
+      });
+      await this.audit.writeInTx(tx, tenantId, {
+        action: 'lead.milestone.auto_completed',
+        entityType: 'lead_milestone_progress',
+        entityId: row.id,
+        actorUserId: args.actorUserId,
+        payload: {
+          leadId: args.leadId,
+          stageId: row.stageId,
+          statusCode: row.statusCode,
+          trigger: 'trip_count_target_met',
+          tripCount: args.tripCount,
+          targetValue: target,
+        } as Prisma.InputJsonValue,
+      });
+      completed += 1;
+    }
+
+    return { started, completed };
+  }
+
+  // ─── Sprint 25 — scheduled deadline scan ─────────────────────────
+
+  /**
+   * Scan in-progress rows for the active tenant that are past their
+   * `dueAt`, and resolve them per the milestone definition's
+   * `onMissedDeadline` policy.
+   *
+   * Sprint 25 only honours `mark_failed` and `require_manual_review`
+   * (see `nextStateOnDeadlineMiss`). Rows whose snapshot resolves to
+   * `null` are left in `in_progress` so the operator (or a later
+   * sprint that wires `move_to_status` / `allow_manager_extension`)
+   * can pick them up.
+   *
+   * Called from `LeadMilestonesSchedulerService.tick` once per tenant
+   * per minute. The caller has already opened a `tenantContext.run`
+   * scope, so `requireTenantId()` here returns the right tenant.
+   *
+   * Returns a per-policy summary the scheduler logs.
+   */
+  async runDeadlineScan(now: Date = new Date()): Promise<{
+    scanned: number;
+    failed: number;
+    reviewRequired: number;
+    skipped: number;
+  }> {
+    const tenantId = requireTenantId();
+    let scanned = 0;
+    let failed = 0;
+    let reviewRequired = 0;
+    let skipped = 0;
+
+    await this.prisma.withTenant(tenantId, async (tx) => {
+      const overdue = await tx.leadMilestoneProgress.findMany({
+        where: { state: 'in_progress', dueAt: { lte: now } },
+        select: {
+          id: true,
+          leadId: true,
+          stageId: true,
+          statusCode: true,
+          dueAt: true,
+          state: true,
+          definitionSnapshot: true,
+        },
+      });
+      scanned = overdue.length;
+
+      for (const row of overdue) {
+        // Defensive re-check (a row could have been resolved between
+        // the SELECT and the UPDATE in a concurrent transaction).
+        if (!isOverdueProgress(row, now)) {
+          skipped += 1;
+          continue;
+        }
+        const parsed = MilestoneDefinitionSchema.safeParse(row.definitionSnapshot);
+        if (!parsed.success) {
+          skipped += 1;
+          continue;
+        }
+        const nextState = nextStateOnDeadlineMiss(parsed.data.onMissedDeadline);
+        if (nextState === null) {
+          skipped += 1;
+          continue;
+        }
+        await tx.leadMilestoneProgress.update({
+          where: { id: row.id },
+          data: {
+            state: nextState,
+            ...(nextState === 'failed' && { failedAt: now }),
+          },
+        });
+        await this.audit.writeInTx(tx, tenantId, {
+          action: 'lead.milestone.deadline_missed',
+          entityType: 'lead_milestone_progress',
+          entityId: row.id,
+          actorUserId: null,
+          payload: {
+            leadId: row.leadId,
+            stageId: row.stageId,
+            statusCode: row.statusCode,
+            policy: parsed.data.onMissedDeadline,
+            fromState: 'in_progress',
+            toState: nextState,
+            dueAt: row.dueAt.toISOString(),
+          } as Prisma.InputJsonValue,
+        });
+        if (nextState === 'failed') failed += 1;
+        else reviewRequired += 1;
+      }
+    });
+
+    if (scanned > 0) {
+      this.logger.log(
+        `milestones.deadlineScan: scanned=${scanned} failed=${failed} reviewRequired=${reviewRequired} skipped=${skipped}`,
+      );
+    }
+    return { scanned, failed, reviewRequired, skipped };
   }
 }

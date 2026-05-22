@@ -12,6 +12,7 @@ import { BonusEngine } from '../bonuses/bonus-engine.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { requireTenantId } from '../tenants/tenant-context';
 import type { RecordTripDto } from './captain-trips.dto';
+import { LeadMilestonesService } from './milestones.service';
 
 /**
  * P2-09 — captain trip ingest.
@@ -41,6 +42,7 @@ export class CaptainTripsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Optional() private readonly bonusEngine?: BonusEngine,
+    @Optional() private readonly milestones?: LeadMilestonesService,
   ) {}
 
   async listForCaptain(captainId: string) {
@@ -137,6 +139,27 @@ export class CaptainTripsService {
           isFirst,
         } as Prisma.InputJsonValue,
       });
+
+      // Sprint 25 — milestone auto-fire. Runs inside the same tx so
+      // a trip insert + milestone auto-start / auto-complete land
+      // atomically. The hook is best-effort (it never throws on a
+      // missing config / status / stage) so trip ingest never fails
+      // on the milestone side.
+      if (this.milestones) {
+        try {
+          await this.milestones.applyTripsToCaptain(tx, {
+            leadId: updated.leadId,
+            tripCount: updated.tripCount,
+            isFirst,
+            occurredAt,
+            actorUserId,
+          });
+        } catch (err) {
+          this.logger.warn(
+            `captain.trip: milestone hook for captain ${captainId} failed: ${(err as Error).name}`,
+          );
+        }
+      }
 
       // Fire the first_trip bonus rules — exactly once. Idempotent
       // by the (rule, captain, triggerKind) UNIQUE in BonusAccrual,

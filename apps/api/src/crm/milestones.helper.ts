@@ -121,13 +121,29 @@ export function nextStateOnDeadlineMiss(
 }
 
 /**
- * True when the Sprint 24 runtime can wire this milestone definition
- * end-to-end. Used by the UI to flag "configured but not yet
- * active" rows. Sprint 25+ broadens the truthy surface.
+ * True when the milestone runtime can wire this definition end-to-
+ * end. Used by the UI to flag "configured but not yet active" rows
+ * and by the trip / scheduler hooks to skip definitions they can't
+ * resolve.
+ *
+ * Sprint 24 shipped the manual subset; Sprint 25 broadens to:
+ *   - targetMetric: 'manual' | 'tripCount'
+ *   - timerStartsFrom: 'stage_entered' | 'status_entered' | 'first_trip'
+ *   - onMissedDeadline: 'mark_failed' | 'require_manual_review'
+ *
+ * `tripCount` requires a positive `targetValue`. Sprint 26+ broadens
+ * the truthy surface further.
  */
 export function isMilestoneRuntimeSupported(def: MilestoneDefinition): boolean {
-  if (def.targetMetric !== 'manual') return false;
-  if (def.timerStartsFrom !== 'stage_entered' && def.timerStartsFrom !== 'status_entered') {
+  if (def.targetMetric !== 'manual' && def.targetMetric !== 'tripCount') return false;
+  if (def.targetMetric === 'tripCount') {
+    if (typeof def.targetValue !== 'number' || def.targetValue < 1) return false;
+  }
+  if (
+    def.timerStartsFrom !== 'stage_entered' &&
+    def.timerStartsFrom !== 'status_entered' &&
+    def.timerStartsFrom !== 'first_trip'
+  ) {
     return false;
   }
   if (def.onMissedDeadline !== 'mark_failed' && def.onMissedDeadline !== 'require_manual_review') {
